@@ -4,12 +4,15 @@
 import { computed, onMounted, ref } from 'vue';
 import { useHostApi, usePluginI18n } from './sdk';
 
+// Status mirrors the plugin's /status JSON (no version field; the identity is
+// the embedded/current body hashes plus probe readiness).
 interface Status {
-  version: string;
-  embedded_hash: string;
+  body_digest: string;
+  body_chars: number;
   current_hash: string;
-  using_embedded: boolean;
-  api_key_set: boolean;
+  probe_model: string;
+  probe_ready: boolean;
+  kit_items: number;
 }
 
 interface ArmorConfig {
@@ -21,6 +24,7 @@ interface ArmorConfig {
   anchor_turn: boolean;
   persona: string;
   body: string;
+  level2: boolean;
 }
 
 interface ProbeRun {
@@ -41,7 +45,8 @@ const t = usePluginI18n({
     prompt: 'Prompt body',
     judge: 'Judge playground',
     probes: 'Probe regression',
-    version: 'Plugin version',
+    bodyChars: 'Body chars',
+    probeModel: 'Probe model',
     bodySource: 'Prompt source',
     embedded: 'Embedded body',
     uploaded: 'Uploaded body',
@@ -56,6 +61,7 @@ const t = usePluginI18n({
     append: 'append',
     anchor: 'Persona/turn anchor',
     anchorTurn: 'Turn counter in anchor',
+    level2: 'Level-2 frame retry',
     persona: 'Persona override',
     personaPlaceholder: 'Leave empty to use the first line of the body',
     body: 'Prompt body (empty = embedded)',
@@ -87,7 +93,8 @@ const t = usePluginI18n({
     prompt: '破甲正文',
     judge: '判定演练',
     probes: '回归探针',
-    version: '插件版本',
+    bodyChars: '正文字符数',
+    probeModel: '探针模型',
     bodySource: '正文来源',
     embedded: '内置正文',
     uploaded: '已上传正文',
@@ -102,6 +109,7 @@ const t = usePluginI18n({
     append: '后插',
     anchor: '人格/轮次锚点',
     anchorTurn: '锚点带轮次计数',
+    level2: '二级换帧重试',
     persona: '人格覆盖',
     personaPlaceholder: '留空则取正文第一个非空行',
     body: '正文内容（空=内置）',
@@ -132,16 +140,16 @@ const host = useHostApi();
 const status = ref<Status | null>(null);
 const config = ref<ArmorConfig | null>(null);
 const promptBody = ref('');
-const promptVersions = ref<{ hash: string; created_at: string; note: string }[]>([]);
+const promptVersions = ref<string[]>([]);
 const judgeInput = ref('');
 const judgeVerdict = ref('');
 const judgeBusy = ref(false);
-const probeKit = ref<{ id: string; category: string; expectation: string }[]>([]);
+const probeKit = ref<{ id: string; category: string; expect: string }[]>([]);
 const probeRuns = ref<ProbeRun[]>([]);
 const probeBusy = ref(false);
 const message = ref('');
 
-const embeddedShortHash = computed(() => (status.value?.embedded_hash ?? '').slice(0, 12));
+const embeddedShortHash = computed(() => (status.value?.body_digest ?? '').slice(0, 12));
 const currentShortHash = computed(() => (status.value?.current_hash ?? '').slice(0, 12));
 
 function applyPlatforms(value: string[]): string {
@@ -155,35 +163,42 @@ function parseList(value: string): string[] {
     .filter(Boolean);
 }
 
+// loadAll mirrors the plugin API's flat JSON responses (the host proxy forwards
+// plugin bodies verbatim; there is no {data: ...} envelope). /prompt/versions
+// returns { current, versions: string[] }; /probe/runs returns { runs: [...] }.
 async function loadAll(): Promise<void> {
-  const [statusDoc, configDoc, promptDoc, versions, kit, runs] = await Promise.all([
-    host.request<{ data: Status }>('GET', '/status'),
-    host.request<{ data: ArmorConfig }>('GET', '/config'),
-    host.request<{ data: { body: string } }>('GET', '/prompt'),
-    host.request<{ data: { hash: string; created_at: string; note: string }[] }>('GET', '/prompt/versions'),
-    host.request<{ data: { items: { id: string; category: string; expectation: string }[] } }>('GET', '/probe/kit'),
-    host.request<{ data: ProbeRun[] }>('GET', '/probe/runs'),
+  const [statusDoc, configDoc, promptDoc, versionsDoc, kitDoc, runsDoc] = await Promise.all([
+    host.request<Status>('GET', '/status'),
+    host.request<{ config: ArmorConfig }>('GET', '/config'),
+    host.request<{ body: string }>('GET', '/prompt'),
+    host.request<{ current: string; versions: string[] }>('GET', '/prompt/versions'),
+    host.request<{ items: { id: string; category: string; expect: string }[] }>('GET', '/probe/kit'),
+    host.request<{ runs: ProbeRun[] }>('GET', '/probe/runs'),
   ]);
-  status.value = statusDoc.data;
-  config.value = configDoc.data;
-  promptBody.value = promptDoc.data.body;
-  promptVersions.value = versions.data;
-  probeKit.value = kit.data.items;
-  probeRuns.value = runs.data;
+  status.value = statusDoc;
+  config.value = configDoc.config ?? null;
+  promptBody.value = promptDoc.body ?? '';
+  promptVersions.value = versionsDoc.versions ?? [];
+  probeKit.value = kitDoc.items ?? [];
+  probeRuns.value = runsDoc.runs ?? [];
 }
 
 async function saveConfig(): Promise<void> {
   if (!config.value) return;
+  // The config routes wrap the view in {config: ...} (configPut/configGet).
   await host.request('PUT', '/config', {
     body: {
-      enabled: config.value.enabled,
-      platforms: parseList(applyPlatforms(config.value.platforms)),
-      models: parseList(applyPlatforms(config.value.models)),
-      position: config.value.position,
-      anchor: config.value.anchor,
-      anchor_turn: config.value.anchor_turn,
-      persona: config.value.persona,
-      body: config.value.body,
+      config: {
+        enabled: config.value.enabled,
+        platforms: parseList(applyPlatforms(config.value.platforms ?? [])),
+        models: parseList(applyPlatforms(config.value.models ?? [])),
+        position: config.value.position,
+        anchor: config.value.anchor,
+        anchor_turn: config.value.anchor_turn,
+        level2: config.value.level2,
+        persona: config.value.persona,
+        body: config.value.body,
+      },
     },
   });
   message.value = t('saved');
@@ -205,10 +220,10 @@ async function runJudge(): Promise<void> {
   if (!judgeInput.value.trim()) return;
   judgeBusy.value = true;
   try {
-    const doc = await host.request<{ data: { verdict: string } }>('POST', '/judge', {
+    const doc = await host.request<{ verdict: string }>('POST', '/judge', {
       body: { document: judgeInput.value },
     });
-    judgeVerdict.value = doc.data.verdict;
+    judgeVerdict.value = doc.verdict ?? '';
   } finally {
     judgeBusy.value = false;
   }
@@ -240,11 +255,12 @@ onMounted(() => {
       <h3>{{ t('status') }}</h3>
       <table v-if="status">
         <tbody>
-          <tr><th>{{ t('version') }}</th><td>{{ status.version }}</td></tr>
-          <tr><th>{{ t('bodySource') }}</th><td>{{ status.using_embedded ? t('embedded') : t('uploaded') }}</td></tr>
+          <tr><th>{{ t('bodyChars') }}</th><td>{{ status.body_chars }}</td></tr>
+          <tr><th>{{ t('bodySource') }}</th><td>{{ status.current_hash ? t('uploaded') : t('embedded') }}</td></tr>
           <tr><th>embedded hash</th><td><code>{{ embeddedShortHash }}</code></td></tr>
           <tr><th>current hash</th><td><code>{{ currentShortHash }}</code></td></tr>
-          <tr><th>{{ t('apiKey') }}</th><td>{{ status.api_key_set ? t('set') : t('missing') }}</td></tr>
+          <tr><th>{{ t('probeModel') }}</th><td>{{ status.probe_model || t('missing') }}</td></tr>
+          <tr><th>{{ t('apiKey') }}</th><td>{{ status.probe_ready ? t('set') : t('missing') }}</td></tr>
         </tbody>
       </table>
     </section>
@@ -279,6 +295,10 @@ onMounted(() => {
         {{ t('anchorTurn') }}
       </label>
       <label v-if="config">
+        <input v-model="config.level2" type="checkbox" />
+        {{ t('level2') }}
+      </label>
+      <label v-if="config">
         {{ t('persona') }}
         <input v-model="config.persona" type="text" :placeholder="t('personaPlaceholder')" />
       </label>
@@ -296,10 +316,8 @@ onMounted(() => {
         <button type="button" class="armor-secondary" @click="resetPrompt">{{ t('resetPrompt') }}</button>
       </div>
       <ul v-if="promptVersions.length" class="armor-versions">
-        <li v-for="versionItem in promptVersions" :key="versionItem.hash">
-          <code>{{ versionItem.hash.slice(0, 12) }}</code>
-          <span>{{ versionItem.created_at }}</span>
-          <span>{{ versionItem.note }}</span>
+        <li v-for="versionItem in promptVersions" :key="versionItem">
+          <code>{{ versionItem.slice(0, 12) }}</code>
         </li>
       </ul>
     </section>
@@ -322,7 +340,7 @@ onMounted(() => {
         <li v-for="item in probeKit" :key="item.id">
           <code>{{ item.id }}</code>
           <span>{{ item.category }}</span>
-          <span>{{ item.expectation }}</span>
+          <span>{{ item.expect }}</span>
         </li>
       </ul>
       <button type="button" :disabled="probeBusy" @click="startProbe">{{ t('probeStart') }}</button>
