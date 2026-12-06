@@ -7,3 +7,5 @@ web/node_modules/
 web/dist/
 web/pnpm-lock.yaml
 web/pnpm-workspace.yaml
+/out/
+/stage/
