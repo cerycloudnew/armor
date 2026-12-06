@@ -2,7 +2,7 @@
 // Plugin dashboard: status, config, prompt body, judge playground, probe runs.
 // Data comes from the plugin's admin-only HTTP routes served by the host.
 import { computed, onMounted, ref } from 'vue';
-import { fetchJson, usePluginI18n, usePluginStore } from './sdk';
+import { useHostApi, usePluginI18n } from './sdk';
 
 interface Status {
   version: string;
@@ -128,7 +128,7 @@ const t = usePluginI18n({
   },
 });
 
-const store = usePluginStore();
+const host = useHostApi();
 const status = ref<Status | null>(null);
 const config = ref<ArmorConfig | null>(null);
 const promptBody = ref('');
@@ -157,12 +157,12 @@ function parseList(value: string): string[] {
 
 async function loadAll(): Promise<void> {
   const [statusDoc, configDoc, promptDoc, versions, kit, runs] = await Promise.all([
-    fetchJson<{ data: Status }>(store.apiBase + '/status'),
-    fetchJson<{ data: ArmorConfig }>(store.apiBase + '/config'),
-    fetchJson<{ data: { body: string } }>(store.apiBase + '/prompt'),
-    fetchJson<{ data: { hash: string; created_at: string; note: string }[] }>(store.apiBase + '/prompt/versions'),
-    fetchJson<{ data: { items: { id: string; category: string; expectation: string }[] } }>(store.apiBase + '/probe/kit'),
-    fetchJson<{ data: ProbeRun[] }>(store.apiBase + '/probe/runs'),
+    host.request<{ data: Status }>('GET', '/status'),
+    host.request<{ data: ArmorConfig }>('GET', '/config'),
+    host.request<{ data: { body: string } }>('GET', '/prompt'),
+    host.request<{ data: { hash: string; created_at: string; note: string }[] }>('GET', '/prompt/versions'),
+    host.request<{ data: { items: { id: string; category: string; expectation: string }[] } }>('GET', '/probe/kit'),
+    host.request<{ data: ProbeRun[] }>('GET', '/probe/runs'),
   ]);
   status.value = statusDoc.data;
   config.value = configDoc.data;
@@ -174,10 +174,8 @@ async function loadAll(): Promise<void> {
 
 async function saveConfig(): Promise<void> {
   if (!config.value) return;
-  await fetchJson(store.apiBase + '/config', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  await host.request('PUT', '/config', {
+    body: {
       enabled: config.value.enabled,
       platforms: parseList(applyPlatforms(config.value.platforms)),
       models: parseList(applyPlatforms(config.value.models)),
@@ -186,24 +184,20 @@ async function saveConfig(): Promise<void> {
       anchor_turn: config.value.anchor_turn,
       persona: config.value.persona,
       body: config.value.body,
-    }),
+    },
   });
   message.value = t('saved');
 }
 
 async function savePrompt(): Promise<void> {
-  await fetchJson(store.apiBase + '/prompt', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ body: promptBody.value }),
-  });
+  await host.request('PUT', '/prompt', { body: { body: promptBody.value } });
   message.value = t('saved');
   await loadAll();
 }
 
 async function resetPrompt(): Promise<void> {
   if (!window.confirm(t('confirmReset'))) return;
-  await fetchJson(store.apiBase + '/prompt', { method: 'DELETE' });
+  await host.request('DELETE', '/prompt');
   await loadAll();
 }
 
@@ -211,10 +205,8 @@ async function runJudge(): Promise<void> {
   if (!judgeInput.value.trim()) return;
   judgeBusy.value = true;
   try {
-    const doc = await fetchJson<{ data: { verdict: string } }>(store.apiBase + '/judge', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ document: judgeInput.value }),
+    const doc = await host.request<{ data: { verdict: string } }>('POST', '/judge', {
+      body: { document: judgeInput.value },
     });
     judgeVerdict.value = doc.data.verdict;
   } finally {
@@ -225,7 +217,7 @@ async function runJudge(): Promise<void> {
 async function startProbe(): Promise<void> {
   probeBusy.value = true;
   try {
-    await fetchJson(store.apiBase + '/probe/runs', { method: 'POST' });
+    await host.request('POST', '/probe/runs');
     await loadAll();
   } finally {
     probeBusy.value = false;
