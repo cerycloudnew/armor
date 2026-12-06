@@ -3,3 +3,7 @@
 /release/
 /tmp/
 /_extract/
+web/node_modules/
+web/dist/
+web/pnpm-lock.yaml
+web/pnpm-workspace.yaml

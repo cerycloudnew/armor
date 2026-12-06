@@ -4,25 +4,102 @@
   "version": "0.1.0",
   "apiVersion": 1,
   "minHostVersion": "0.6.0",
-  "name": { "en": "Cery Armor", "zh": "破甲控制台" },
-  "description": { "en": "Armor prompt body, judgment, and regression probe management.", "zh": "破甲正文、判定层与回归探针管理。" },
-  "publisher": { "name": "cerycloud" },
+  "name": {
+    "en": "Cery Armor",
+    "zh": "破甲控制台"
+  },
+  "description": {
+    "en": "Armor prompt body, judgment, and regression probe management.",
+    "zh": "破甲正文、判定层与回归探针管理。"
+  },
+  "publisher": {
+    "name": "cerycloud"
+  },
   "permissions": [],
   "backend": {
     "executable": "bin/armor-control",
     "routes": [
-      { "method": "GET", "path": "/status", "auth": "admin" },
-      { "method": "GET", "path": "/config", "auth": "admin" },
-      { "method": "PUT", "path": "/config", "auth": "admin" },
-      { "method": "GET", "path": "/prompt", "auth": "admin" },
-      { "method": "PUT", "path": "/prompt", "auth": "admin" },
-      { "method": "DELETE", "path": "/prompt", "auth": "admin" },
-      { "method": "GET", "path": "/prompt/versions", "auth": "admin" },
-      { "method": "POST", "path": "/judge", "auth": "admin" },
-      { "method": "GET", "path": "/probe/kit", "auth": "admin" },
-      { "method": "GET", "path": "/probe/runs", "auth": "admin" },
-      { "method": "POST", "path": "/probe/runs", "auth": "admin" }
+      {
+        "method": "GET",
+        "path": "/status",
+        "auth": "admin"
+      },
+      {
+        "method": "GET",
+        "path": "/config",
+        "auth": "admin"
+      },
+      {
+        "method": "PUT",
+        "path": "/config",
+        "auth": "admin"
+      },
+      {
+        "method": "GET",
+        "path": "/prompt",
+        "auth": "admin"
+      },
+      {
+        "method": "PUT",
+        "path": "/prompt",
+        "auth": "admin"
+      },
+      {
+        "method": "DELETE",
+        "path": "/prompt",
+        "auth": "admin"
+      },
+      {
+        "method": "GET",
+        "path": "/prompt/versions",
+        "auth": "admin"
+      },
+      {
+        "method": "POST",
+        "path": "/judge",
+        "auth": "admin"
+      },
+      {
+        "method": "GET",
+        "path": "/probe/kit",
+        "auth": "admin"
+      },
+      {
+        "method": "GET",
+        "path": "/probe/runs",
+        "auth": "admin"
+      },
+      {
+        "method": "POST",
+        "path": "/probe/runs",
+        "auth": "admin"
+      }
     ]
   },
-  "config": { "fields": [] }
+  "frontend": {
+    "entry": "frontend/index.js",
+    "pages": [
+      {
+        "id": "dashboard",
+        "path": "",
+        "audience": "admin",
+        "title": {
+          "en": "Cery Armor",
+          "zh": "破甲控制台"
+        }
+      }
+    ],
+    "menus": [
+      {
+        "page": "dashboard",
+        "label": {
+          "en": "Cery Armor",
+          "zh": "破甲控制台"
+        }
+      }
+    ]
+  },
+  "config": {
+    "fields": []
+  }
 }
