@@ -82,7 +82,9 @@ func (a *API) SeedCurrentVersion(ctx context.Context) {
 	}
 	if err := a.store.SetCurrent(ctx, record.Hash); err != nil {
 		a.warn("seed activate prompt", err)
+		return
 	}
+	a.logInfo("prompt seeded", "hash", record.Hash, "bytes", len(a.builtin))
 }
 
 // Handler returns the routed HTTP handler. The mux is built once; routes are
@@ -100,7 +102,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /probe/kit", a.handleProbeKit)
 	mux.HandleFunc("POST /probe/runs", a.handleProbeRun)
 	mux.HandleFunc("GET /probe/runs", a.handleProbeRuns)
-	return mux
+	return a.loggingHandler(mux)
 }
 
 // RunProbeRegression is the task entry point. It executes the full kit and
@@ -144,6 +146,13 @@ func (a *API) executeRun(ctx context.Context, runner *probe.Runner) (store.RunRe
 	if err := a.store.PutRun(ctx, record); err != nil {
 		a.warn("persist probe run", err)
 	}
+	a.logInfo("probe run finished",
+		"run_id", record.ID,
+		"status", record.Status,
+		"passed", record.Passed,
+		"failed", record.Failed,
+		"errors", record.Errors,
+	)
 	return record, nil
 }
 
