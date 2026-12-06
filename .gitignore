@@ -9,3 +9,6 @@ web/pnpm-lock.yaml
 web/pnpm-workspace.yaml
 /out/
 /stage/
+
+/bin-stage/
+/web/src/*.bak
